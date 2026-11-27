@@ -6,7 +6,6 @@ namespace TeamsTools.Services
     /// <inheritdoc cref="ITeamsKeepAliveService"/>
     internal class TeamsKeepAliveService : ITeamsKeepAliveService
     {
-        private readonly bool TeamsAliveRegistered = false;
         private bool TeamsAliveActive = false;
         private readonly DispatcherTimer MoveMouseTimer = new();
         private const short secondsToRenewLifespan = 60;
@@ -16,16 +15,12 @@ namespace TeamsTools.Services
         public TeamsKeepAliveService(IInputSenderService inputSenderService)
         {
             InputSenderService = inputSenderService;
+            MoveMouseTimer.Tick += new EventHandler(CreateTeamsKeepAliveSignal);
+            MoveMouseTimer.Interval = new TimeSpan(0, 0, secondsToRenewLifespan);
         }
 
         public void ToggleTeamsAlive()
         {
-            if (!TeamsAliveRegistered)
-            {
-                MoveMouseTimer.Tick += new EventHandler(CreateTeamsKeepAliveSignal);
-                MoveMouseTimer.Interval = new TimeSpan(0, 0, secondsToRenewLifespan);
-            }
-
             TeamsAliveActive = !TeamsAliveActive;
             if (TeamsAliveActive)
             {

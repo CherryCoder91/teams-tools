@@ -7,7 +7,7 @@
         xmlns:fa="http://schemas.fontawesome.com/icons/svg"
         mc:Ignorable="d"
         Title="Teams Viewport - Select capture area" Height="450" Width="800"
-        MinWidth="160" MinHeight="100"
+        MinWidth="340" MinHeight="100"
         Topmost="true"
         AllowsTransparency="True"
         WindowStyle="None"
@@ -18,35 +18,111 @@
         Icon="../Resources/Icons/teams-tools-512.ico">
 
     <Window.Resources>
-        <Style x:Key="BorderHoverStyle"  TargetType="{x:Type Border}">
-            <Style.Triggers>
-                <Trigger Property="Border.IsMouseOver" Value="True">
-                    <Setter Property="Border.Opacity" Value="1"/>
-                </Trigger>
-                <Trigger Property="Border.IsMouseOver" Value="False">
-                    <Setter Property="Border.Opacity" Value="0.1"/>
-                </Trigger>
-            </Style.Triggers>
+        <Style x:Key="ViewportToolbarButton" TargetType="Button">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="1" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#484865"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#5b5285"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="#b4a7ff"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#242437"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
-    <Border Background="Transparent" BorderBrush="#7160e8" BorderThickness="1px">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" >
+    <Border Background="Transparent" BorderBrush="#7160e8" BorderThickness="1">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top">
+        <Border x:Name="ViewportToolbar" Background="#2f2f4a" BorderBrush="#8176b8" BorderThickness="1"
+                Visibility="Collapsed" CornerRadius="0,0,12,12" Padding="8,5" HorizontalAlignment="Center" VerticalAlignment="Top">
             <StackPanel Orientation="Horizontal">
-                <Border Width="30px" Height="30px" CornerRadius="10,10,10,10" Cursor="SizeAll"  Style="{ StaticResource BorderHoverStyle }">
-                    <fa:SvgAwesome Icon="Solid_ArrowsUpDownLeftRight" PrimaryColor="#7160e8" Width="600" Margin="5"/>
+                <Border Width="30" Height="34" Cursor="SizeAll" ToolTip="Drag to move the capture area">
+                    <fa:SvgAwesome Icon="Solid_ArrowsUpDownLeftRight" PrimaryColor="#b4a7ff" Width="18" Height="18"/>
                 </Border>
 
-                <Button Click="Close_Window">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Width="30px" Height="30px" CornerRadius="10,10,10,10" Cursor="Hand" Style="{ StaticResource BorderHoverStyle }">
-                                <fa:SvgAwesome Icon="Solid_CircleXmark" PrimaryColor="#7160e8" Width="600" Margin="0,5,5,5"/>
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
+                <Border x:Name="CaptureStateBadge" Background="#242437" CornerRadius="8" Padding="10,0"
+                        MinWidth="90" Height="30" Margin="6,0" VerticalAlignment="Center"
+                        ToolTip="Capture status only; select the share window in Teams to broadcast it.">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Ellipse x:Name="CaptureStateDot" Width="7" Height="7" Fill="#b4b4c8" Margin="0,0,7,0"/>
+                        <TextBlock x:Name="CaptureStateLabel" Text="STOPPED" Foreground="#b4b4c8"
+                                   FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <Button x:Name="PauseButton" Style="{StaticResource ViewportToolbarButton}"
+                        Click="TogglePause_Click" IsEnabled="False" ToolTip="Pause sharing" AutomationProperties.Name="Pause sharing">
+                    <Grid Width="18" Height="18">
+                        <fa:SvgAwesome x:Name="PauseIcon" Icon="Solid_Pause" PrimaryColor="#b4a7ff"/>
+                        <fa:SvgAwesome x:Name="PlayIcon" Icon="Solid_Play" PrimaryColor="#b4a7ff" Visibility="Collapsed"/>
+                    </Grid>
+                </Button>
+
+                <Button x:Name="BlurButton" Style="{StaticResource ViewportToolbarButton}"
+                        Click="ToggleBlur_Click" IsEnabled="False" Foreground="#b4a7ff"
+                        ToolTip="Freeze and blur sharing" AutomationProperties.Name="Freeze and blur sharing">
+                    <fa:SvgAwesome Icon="Solid_Eye" Width="18" Height="18"
+                                   PrimaryColor="{Binding Foreground, ElementName=BlurButton}"/>
+                </Button>
+
+                <Button x:Name="CollapseToolbarButton" Style="{StaticResource ViewportToolbarButton}"
+                        Click="ToggleToolbar_Click" ToolTip="Hide capture controls" AutomationProperties.Name="Hide capture controls">
+                    <fa:SvgAwesome Icon="Solid_ChevronUp" PrimaryColor="#b4a7ff" Width="12" Height="12"/>
+                </Button>
+
+                <Border Width="1" Height="20" Background="#5a5678" Margin="6,0" VerticalAlignment="Center"/>
+
+                <Button x:Name="CloseViewportButton" Style="{StaticResource ViewportToolbarButton}"
+                        Click="Close_Window" ToolTip="Close viewport" AutomationProperties.Name="Close viewport">
+                    <fa:SvgAwesome Icon="Solid_CircleXmark" PrimaryColor="#b4a7ff" Width="18" Height="18"/>
                 </Button>
             </StackPanel>
+        </Border>
+            <Button x:Name="ToolbarToggleButton" Click="ToggleToolbar_Click" Width="58" Height="24"
+                    HorizontalAlignment="Center" Cursor="Hand" ToolTip="Show capture controls"
+                    AutomationProperties.Name="Show capture controls">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TabSurface" Background="#2f2f4a" BorderBrush="#8176b8"
+                                BorderThickness="1" CornerRadius="0,0,8,8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabSurface" Property="Background" Value="#484865"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="#b4a7ff"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="7" Height="7" Fill="{Binding Fill, ElementName=CaptureStateDot}"
+                             Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <fa:SvgAwesome Icon="Solid_ChevronDown" PrimaryColor="#b4a7ff" Width="12" Height="12"/>
+                </StackPanel>
+            </Button>
         </StackPanel>
     </Border>
 

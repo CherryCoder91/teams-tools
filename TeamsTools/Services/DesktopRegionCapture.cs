@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace TeamsTools.Services
 {
@@ -18,12 +20,19 @@ namespace TeamsTools.Services
         private IntPtr window;
         private IntPtr magnifier;
         private IntPtr status;
+        private IntPtr snapshot;
+        private IntPtr frozenBitmap;
+        private IntPtr blurredBitmap;
+        private bool resumeAfterBlur;
         private bool initialized;
         private bool classRegistered;
         private int pixelWidth;
         private int pixelHeight;
 
         public event EventHandler? CloseRequested;
+
+        public bool IsPaused => frozenBitmap != IntPtr.Zero;
+        public bool IsBlurred => blurredBitmap != IntPtr.Zero;
 
         public DesktopRegionCapture(Window selector)
         {
@@ -67,6 +76,9 @@ namespace TeamsTools.Services
                 status = CreateWindowEx(0, "Static", "", 0x40000201,
                     0, 0, 1, 1, window, IntPtr.Zero, instance, IntPtr.Zero);
                 Check(status != IntPtr.Zero, "Could not create the capture status display.");
+                snapshot = CreateWindowEx(0, "Static", "", 0x4000000E,
+                    0, 0, 1, 1, window, IntPtr.Zero, instance, IntPtr.Zero);
+                Check(snapshot != IntPtr.Zero, "Could not create the frozen capture display.");
 
                 var transform = new MagnificationTransform { M11 = 1, M22 = 1, M33 = 1 };
                 Check(MagSetWindowTransform(magnifier, ref transform), "Could not set native-resolution capture.");
@@ -94,6 +106,10 @@ namespace TeamsTools.Services
         public void UpdateSource(Int32Rect bounds)
         {
             ObjectDisposedException.ThrowIf(window == IntPtr.Zero, this);
+            if (IsPaused)
+            {
+                return;
+            }
             if (bounds.Width <= 0 || bounds.Height <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(bounds), "The capture area must have a positive size.");
@@ -122,9 +138,189 @@ namespace TeamsTools.Services
             Check(InvalidateRect(magnifier, IntPtr.Zero, false), "Could not refresh desktop capture.");
         }
 
+        public void Pause()
+        {
+            ObjectDisposedException.ThrowIf(window == IntPtr.Zero, this);
+            if (IsPaused)
+            {
+                return;
+            }
+
+            IntPtr dc = GetDC(window);
+            Check(dc != IntPtr.Zero, "Could not access the share window to freeze it.");
+            IntPtr memoryDc = IntPtr.Zero;
+            IntPtr bitmap = IntPtr.Zero;
+            IntPtr previous = IntPtr.Zero;
+            try
+            {
+                memoryDc = CreateCompatibleDC(dc);
+                Check(memoryDc != IntPtr.Zero, "Could not create the snapshot device context.");
+                bitmap = CreateCompatibleBitmap(dc, pixelWidth, pixelHeight);
+                Check(bitmap != IntPtr.Zero, "Could not allocate the frozen frame.");
+                previous = SelectObject(memoryDc, bitmap);
+                Check(previous != IntPtr.Zero && previous != new IntPtr(-1), "Could not select the snapshot bitmap.");
+                Check(PrintWindow(window, memoryDc, 2), "Could not freeze the shared frame.");
+                SelectObject(memoryDc, previous);
+                previous = IntPtr.Zero;
+
+                Check(SetWindowPos(snapshot, IntPtr.Zero, 0, 0, pixelWidth, pixelHeight, NoActivate | 0x0004), "Could not size the frozen frame.");
+                SendMessage(snapshot, 0x0172, IntPtr.Zero, bitmap);
+                Check(SendMessage(snapshot, 0x0173, IntPtr.Zero, IntPtr.Zero) == bitmap, "Could not display the frozen frame.");
+                frozenBitmap = bitmap;
+                bitmap = IntPtr.Zero;
+                ShowWindow(snapshot, 4);
+                ShowWindow(magnifier, 0);
+                ShowWindow(status, 0);
+                Check(InvalidateRect(snapshot, IntPtr.Zero, true), "Could not refresh the frozen frame.");
+            }
+            finally
+            {
+                if (previous != IntPtr.Zero && previous != new IntPtr(-1))
+                {
+                    SelectObject(memoryDc, previous);
+                }
+                if (bitmap != IntPtr.Zero)
+                {
+                    DeleteObject(bitmap);
+                }
+                if (memoryDc != IntPtr.Zero)
+                {
+                    DeleteDC(memoryDc);
+                }
+                ReleaseDC(window, dc);
+            }
+        }
+
+        public void Resume(Int32Rect bounds)
+        {
+            ObjectDisposedException.ThrowIf(window == IntPtr.Zero, this);
+            if (IsBlurred)
+            {
+                throw new InvalidOperationException("Remove blur before resuming the share.");
+            }
+            ShowWindow(snapshot, 0);
+            SendMessage(snapshot, 0x0172, IntPtr.Zero, IntPtr.Zero);
+            ReleaseFrozenBitmap();
+            UpdateSource(bounds);
+        }
+
+        public void ToggleBlur(Int32Rect bounds)
+        {
+            ObjectDisposedException.ThrowIf(window == IntPtr.Zero, this);
+            if (IsBlurred)
+            {
+                SendMessage(snapshot, 0x0172, IntPtr.Zero, frozenBitmap);
+                Check(SendMessage(snapshot, 0x0173, IntPtr.Zero, IntPtr.Zero) == frozenBitmap, "Could not restore the unblurred frame.");
+                ReleaseBlurredBitmap();
+                if (resumeAfterBlur)
+                {
+                    Resume(bounds);
+                }
+                Check(InvalidateRect(snapshot, IntPtr.Zero, true), "Could not refresh the restored frame.");
+                return;
+            }
+
+            resumeAfterBlur = !IsPaused;
+            Pause();
+            blurredBitmap = CreateBlurredBitmap();
+            SendMessage(snapshot, 0x0172, IntPtr.Zero, blurredBitmap);
+            Check(SendMessage(snapshot, 0x0173, IntPtr.Zero, IntPtr.Zero) == blurredBitmap, "Could not display the blurred frame.");
+            Check(InvalidateRect(snapshot, IntPtr.Zero, true), "Could not refresh the blurred frame.");
+        }
+
+        private IntPtr CreateBlurredBitmap()
+        {
+            var source = Imaging.CreateBitmapSourceFromHBitmap(frozenBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            var converted = new FormatConvertedBitmap(source, PixelFormats.Bgr32, null, 0);
+            int stride = checked(pixelWidth * 4);
+            var pixels = new byte[checked(stride * pixelHeight)];
+            var scratch = new byte[pixels.Length];
+            converted.CopyPixels(pixels, stride, 0);
+            // Three separable box passes approximate a Gaussian blur, with clamped edges.
+            for (int pass = 0; pass < 3; pass++)
+            {
+                BlurPass(pixels, scratch, pixelWidth, pixelHeight, true);
+                BlurPass(scratch, pixels, pixelWidth, pixelHeight, false);
+            }
+
+            var info = new BitmapInfo
+            {
+                Size = (uint)Marshal.SizeOf<BitmapInfo>(), Width = pixelWidth, Height = -pixelHeight,
+                Planes = 1, BitCount = 32
+            };
+            IntPtr bitmap = CreateDIBSection(IntPtr.Zero, ref info, 0, out IntPtr bits, IntPtr.Zero, 0);
+            Check(bitmap != IntPtr.Zero, "Could not allocate the blurred frame.");
+            try
+            {
+                Marshal.Copy(pixels, 0, bits, pixels.Length);
+                return bitmap;
+            }
+            catch
+            {
+                DeleteObject(bitmap);
+                throw;
+            }
+        }
+
+        private static void BlurPass(byte[] source, byte[] target, int width, int height, bool horizontal)
+        {
+            const int radius = 24;
+            const int samples = radius * 2 + 1;
+            int length = horizontal ? width : height;
+            int lines = horizontal ? height : width;
+            int step = horizontal ? 4 : width * 4;
+            int lineStep = horizontal ? width * 4 : 4;
+            for (int line = 0; line < lines; line++)
+            {
+                int start = line * lineStep;
+                for (int channel = 0; channel < 3; channel++)
+                {
+                    int sum = 0;
+                    for (int offset = -radius; offset <= radius; offset++)
+                    {
+                        sum += source[start + Math.Clamp(offset, 0, length - 1) * step + channel];
+                    }
+                    for (int pixel = 0; pixel < length; pixel++)
+                    {
+                        target[start + pixel * step + channel] = (byte)(sum / samples);
+                        sum -= source[start + Math.Clamp(pixel - radius, 0, length - 1) * step + channel];
+                        sum += source[start + Math.Clamp(pixel + radius + 1, 0, length - 1) * step + channel];
+                    }
+                }
+            }
+        }
+
+        private void ReleaseBlurredBitmap()
+        {
+            if (blurredBitmap != IntPtr.Zero)
+            {
+                if (!DeleteObject(blurredBitmap))
+                {
+                    Trace.TraceError("Could not release the blurred viewport frame: {0}", Marshal.GetLastWin32Error());
+                }
+                blurredBitmap = IntPtr.Zero;
+            }
+        }
+
+        private void ReleaseFrozenBitmap()
+        {
+            if (frozenBitmap != IntPtr.Zero)
+            {
+                if (!DeleteObject(frozenBitmap))
+                {
+                    Trace.TraceError("Could not release the frozen viewport frame: {0}", Marshal.GetLastWin32Error());
+                }
+                frozenBitmap = IntPtr.Zero;
+            }
+        }
+
         public void ShowStatus(string message)
         {
             ObjectDisposedException.ThrowIf(window == IntPtr.Zero, this);
+            if (IsPaused)
+            {
+                return;
+            }
             Check(SetWindowText(status, message), "Could not display the capture status.");
             ShowWindow(magnifier, 0);
             ShowWindow(status, 4);
@@ -164,7 +360,10 @@ namespace TeamsTools.Services
                 window = IntPtr.Zero;
                 magnifier = IntPtr.Zero;
                 status = IntPtr.Zero;
+                snapshot = IntPtr.Zero;
             }
+            ReleaseBlurredBitmap();
+            ReleaseFrozenBitmap();
             if (classRegistered)
             {
                 if (!UnregisterClass(className, instance))
@@ -194,6 +393,22 @@ namespace TeamsTools.Services
             public int Top;
             public int Right;
             public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BitmapInfo
+        {
+            public uint Size;
+            public int Width;
+            public int Height;
+            public ushort Planes;
+            public ushort BitCount;
+            public uint Compression;
+            public uint SizeImage;
+            public int XPelsPerMeter;
+            public int YPelsPerMeter;
+            public uint ColorsUsed;
+            public uint ColorsImportant;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -274,5 +489,35 @@ namespace TeamsTools.Services
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyWindow(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfo info, uint usage, out IntPtr bits, IntPtr section, uint offset);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern IntPtr SelectObject(IntPtr dc, IntPtr value);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern bool DeleteObject(IntPtr value);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr dc);
     }
 }

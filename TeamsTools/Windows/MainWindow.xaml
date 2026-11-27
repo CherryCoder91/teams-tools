@@ -6,39 +6,88 @@
         xmlns:local="clr-namespace:TeamsTools.Windows"
         xmlns:fa="http://schemas.fontawesome.com/icons/svg"
         mc:Ignorable="d"
-        Title="Teams Tools" Height="95" Width="360"
+        Title="Teams Tools" Height="54" SizeToContent="Width"
         WindowStartupLocation="Manual"
         WindowStyle="None"
         ResizeMode="NoResize"
         MouseDown="Window_MouseDown"
+        PreviewKeyDown="Window_PreviewKeyDown"
         Background="Transparent"
         AllowsTransparency="True"
         Icon="../Resources/Icons/teams-tools-512.ico">
 
-    <Border Background="#2f2f4a" Grid.Column="2" CornerRadius="15,15,15,15">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Window.Resources>
+        <Style x:Key="ToolbarButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="{StaticResource Golos}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#eeeef6"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent" BorderThickness="1" CornerRadius="10">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#18ffffff"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Background" Value="#307f85f4"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="#a7aaff"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
 
-            <Button FontFamily="{StaticResource Golos}" Margin="10" Style="{StaticResource TertiaryButton}"  x:Name="ToggleTeamsKeepAliveButton" Click="ToggleTeamsKeepAliveButton_Click">
-                <StackPanel Orientation="Vertical">
-                    <fa:SvgAwesome Icon="Solid_Headset" PrimaryColor="{Binding Foreground, ElementName=ToggleTeamsKeepAliveButton}" Width="28" Margin="0,0,0,8"/>
-                    <TextBlock>Teams Alive</TextBlock>
+    <Border Background="#2f2f4a" BorderBrush="#50506b" BorderThickness="1" CornerRadius="16" Padding="6">
+        <Border.LayoutTransform>
+            <ScaleTransform ScaleX="1.125" ScaleY="1.125"/>
+        </Border.LayoutTransform>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Style="{StaticResource ToolbarButton}" Visibility="Collapsed"
+                    x:Name="ToggleTeamsKeepAliveButton" Click="ToggleTeamsKeepAliveButton_Click"
+                    ToolTip="Turn off Teams Alive (Left Alt+A)" AutomationProperties.Name="Turn off Teams Alive">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <fa:SvgAwesome Icon="Solid_Headset" PrimaryColor="{Binding Foreground, ElementName=ToggleTeamsKeepAliveButton}"
+                                   Width="16" Height="16" Margin="0,0,8,0"/>
+                    <TextBlock Text="Alive" VerticalAlignment="Center"/>
+                    <Ellipse Fill="{Binding Foreground, ElementName=ToggleTeamsKeepAliveButton}"
+                             Width="5" Height="5" Margin="7,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
 
-            <Button FontFamily="{StaticResource Golos}" Margin="10" Style="{StaticResource TertiaryButton}" x:Name="ShowTeamsViewportButton" Click="ShowTeamsViewportButton_Click">
-                <StackPanel Orientation="Vertical">
-                    <fa:SvgAwesome Icon="Solid_Desktop" PrimaryColor="{Binding Foreground, ElementName=ShowTeamsViewportButton}" Width="28" Margin="0,0,0,10"/>
-                    <TextBlock>Teams Viewport</TextBlock>
+            <Button Style="{StaticResource ToolbarButton}" x:Name="ShowTeamsViewportButton"
+                    Click="ShowTeamsViewportButton_Click" ToolTip="Open Teams Viewport to select a screen area"
+                    AutomationProperties.Name="Share area">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <fa:SvgAwesome Icon="Solid_Desktop" PrimaryColor="{Binding Foreground, ElementName=ShowTeamsViewportButton}"
+                                   Width="16" Height="16" Margin="0,0,8,0"/>
+                    <TextBlock Text="Share area" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
 
-            <Button FontFamily="{StaticResource Golos}" Margin="10" Style="{StaticResource TertiaryButton}" x:Name="ExitButton" Click="Exit_Click">
-                <StackPanel Orientation="Vertical">
-                    <fa:SvgAwesome Icon="Solid_CircleXmark" PrimaryColor="{Binding Foreground, ElementName=ExitButton}" Width="28" Margin="0,0,0,7"/>
-                    <TextBlock>Exit</TextBlock>
-                </StackPanel>
-            </Button>
+            <Border Width="1" Height="18" Background="#50506b" Margin="5,0" VerticalAlignment="Center"/>
 
+            <Button Style="{StaticResource ToolbarButton}" x:Name="ExitButton" Click="Exit_Click"
+                    Width="32" Padding="0" Foreground="#b4b4c8" ToolTip="Exit Teams Tools"
+                    AutomationProperties.Name="Exit Teams Tools">
+                <fa:SvgAwesome Icon="Solid_Xmark" PrimaryColor="{Binding Foreground, ElementName=ExitButton}"
+                               Width="12" Height="12"/>
+            </Button>
         </StackPanel>
     </Border>
 </Window>
