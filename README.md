@@ -13,7 +13,16 @@ A small utility app for Windows that extends the functionality of MS Teams.
 
 ## Teams Viewport
 
-Did you buy a fancy ultra widescreen monitor, maybe you have a resolution like 5120x1440? When sharing your screen your friends and colleagues are unable to view your content as it will be to small / condensed. While allows you to share a single window it doesn't allow you to share an area of the screen. This is not a workable solution when wishing to share multiple apps. Teams Tools allows you to select an area of the screen to share with 'Teams Viewport' and even allows you to move and resize that area while sharing. Simply launch team viewport and then select that as the shared window in teams!
+Teams Viewport shares a selected desktop area, which is useful for ultrawide monitors and presenting several applications without sharing the entire display. The output preserves the selected area's physical pixel resolution: a 1920 x 1080 selection produces a 1920 x 1080 share window, not a small downscaled preview.
+
+1. Open Teams Viewport. Move and resize the purple selection frame over the desktop area you want to share.
+2. In Teams, share **Teams Viewport - Share this window**, not **Teams Viewport - Select capture area**. The output is kept behind your working applications automatically; it does not need its own empty desktop space or a second monitor.
+3. Move or resize the purple frame to change what is shared. The output follows the frame at 1:1 resolution, updating at approximately 15 frames per second.
+4. Close the purple frame to stop sharing its content. Open Teams Viewport again to restart, then select the new share window in Teams.
+
+Capture uses the Windows Magnification API with a 1:1 transform. Its local exclusion list omits the selection frame and output from their own source, preventing a mirror effect even when they overlap. The selection frame is also excluded from Windows capture. The output itself is not globally excluded, so Teams can capture it while it is behind other applications. Do not minimize the selection frame; the output displays a pause message until it is restored.
+
+Requires Windows 10 version 2004 or later, or Windows 11. Run the build matching your Windows architecture (normally 64-bit). Capture requires a WDDM-capable graphics driver. Everything else visible inside the selected area is shared, including other applications and notifications. Protected content can appear black. Capture failures stop the viewport and display an error; reopen it to retry. Teams may still reduce transmitted resolution or quality based on its settings, bandwidth, and the recipient's viewing size; this tool no longer reduces the source to a small preview.
 
 ## Teams Alive
 
@@ -36,4 +45,4 @@ Installation steps:
 
 <hr>
 
-*Note: Admin permissions are required for this app to run so that the teams viewport may render the windows that sit beneath it.*
+*Note: The app currently requests administrator permissions through its application manifest. Elevation does not enable transparent-window sharing; Teams Viewport now captures the selected desktop area explicitly.*
