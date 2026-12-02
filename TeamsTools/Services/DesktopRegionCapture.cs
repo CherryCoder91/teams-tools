@@ -65,8 +65,8 @@ namespace TeamsTools.Services
                 Check(RegisterClassEx(ref windowClass) != 0, "Could not register the share window.");
                 classRegistered = true;
 
-                // An opaque layered host is required by the Magnification API. It stays capturable by Teams.
-                window = CreateWindowEx(0x080C0020, className, "Teams Viewport - Share this window",
+                // Keep the layered host eligible for application-window pickers; suppress activation only when positioning it.
+                window = CreateWindowEx(0x000C0020, className, "Teams Viewport - Share this window",
                     0x82000000, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
                 Check(window != IntPtr.Zero, "Could not create the share window.");
                 Check(SetLayeredWindowAttributes(window, 0, 255, 2), "Could not make the share window opaque.");
