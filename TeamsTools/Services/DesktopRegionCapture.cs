@@ -28,6 +28,11 @@ namespace TeamsTools.Services
         private bool classRegistered;
         private int pixelWidth;
         private int pixelHeight;
+        private Int32Rect currentBounds;
+        private Int32Rect pendingBounds;
+        private long pendingSizeChangedAt;
+        private bool hasPendingSize;
+        private static readonly TimeSpan ResizeSettleDelay = TimeSpan.FromMilliseconds(200);
 
         public event EventHandler? CloseRequested;
 
@@ -103,7 +108,7 @@ namespace TeamsTools.Services
             return new Int32Rect(bounds.Left, bounds.Top, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
         }
 
-        public void UpdateSource(Int32Rect bounds)
+        public void UpdateSource(Int32Rect bounds, bool applyImmediately = false)
         {
             ObjectDisposedException.ThrowIf(window == IntPtr.Zero, this);
             if (IsPaused)
@@ -113,6 +118,29 @@ namespace TeamsTools.Services
             if (bounds.Width <= 0 || bounds.Height <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(bounds), "The capture area must have a positive size.");
+            }
+
+            if (!applyImmediately && pixelWidth > 0 && (bounds.Width != pixelWidth || bounds.Height != pixelHeight))
+            {
+                if (!hasPendingSize || bounds != pendingBounds)
+                {
+                    pendingBounds = bounds;
+                    pendingSizeChangedAt = Stopwatch.GetTimestamp();
+                    hasPendingSize = true;
+                }
+
+                if (Stopwatch.GetElapsedTime(pendingSizeChangedAt) < ResizeSettleDelay)
+                {
+                    bounds = currentBounds;
+                }
+                else
+                {
+                    hasPendingSize = false;
+                }
+            }
+            else
+            {
+                hasPendingSize = false;
             }
 
             var source = new NativeRect
@@ -136,6 +164,7 @@ namespace TeamsTools.Services
             // Preserve a physical output pixel for every source pixel, behind the user's real applications.
             Check(SetWindowPos(window, new IntPtr(1), bounds.X, bounds.Y, bounds.Width, bounds.Height, NoActivate | ShowWindowFlag), "Could not size the share window to the capture resolution.");
             Check(InvalidateRect(magnifier, IntPtr.Zero, false), "Could not refresh desktop capture.");
+            currentBounds = bounds;
         }
 
         public void Pause()
@@ -201,7 +230,7 @@ namespace TeamsTools.Services
             ShowWindow(snapshot, 0);
             SendMessage(snapshot, 0x0172, IntPtr.Zero, IntPtr.Zero);
             ReleaseFrozenBitmap();
-            UpdateSource(bounds);
+            UpdateSource(bounds, applyImmediately: true);
         }
 
         public void ToggleBlur(Int32Rect bounds)
@@ -245,8 +274,11 @@ namespace TeamsTools.Services
 
             var info = new BitmapInfo
             {
-                Size = (uint)Marshal.SizeOf<BitmapInfo>(), Width = pixelWidth, Height = -pixelHeight,
-                Planes = 1, BitCount = 32
+                Size = (uint)Marshal.SizeOf<BitmapInfo>(),
+                Width = pixelWidth,
+                Height = -pixelHeight,
+                Planes = 1,
+                BitCount = 32
             };
             IntPtr bitmap = CreateDIBSection(IntPtr.Zero, ref info, 0, out IntPtr bits, IntPtr.Zero, 0);
             Check(bitmap != IntPtr.Zero, "Could not allocate the blurred frame.");
